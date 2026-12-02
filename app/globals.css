@@ -428,6 +428,16 @@ img, video { max-width: 100%; }
   .live-show-stage > button:last-child { right: .5rem; }
 }
 
+.upload-batch-hint {
+  grid-column: 1 / -1;
+  color: #5e3150;
+  font-size: 0.875rem;
+  margin: 0;
+}
+.upload-batch-hint:empty { position: absolute; }
+.upload-batch-error { color: #8a2041; }
+.upload-batch-error strong { display: block; margin-top: 0.2rem; }
+
 .upload-summary {
   margin-top: 0.875rem;
   padding: 0.875rem 1rem;
