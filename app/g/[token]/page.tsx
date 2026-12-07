@@ -6,10 +6,11 @@ import { GalleryView } from "@/components/veyra/gallery-view";
 import { recordEventMetric } from "@/lib/analytics";
 import { getAlbumByToken, type PhotoRecord } from "@/lib/data";
 import { canViewGallery, isAdmin } from "@/lib/security";
+import { galleryQuery } from "@/lib/gallery-links";
 
 export const dynamic = "force-dynamic";
 
-export default async function GalleryPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ error?: string }> }) {
+export default async function GalleryPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ error?: string; upload?: string; collection?: string }> }) {
   const { token } = await params;
   const query = await searchParams;
   const album = await getAlbumByToken(token);
@@ -41,7 +42,7 @@ export default async function GalleryPage({ params, searchParams }: { params: Pr
           <h1>{album.title}</h1>
           <p>Your QR brought you to the right place. Enter the guest details shared by your host to enjoy every photo and video.</p>
           {query.error && <div className="login-error">{query.error === "rate-limited" ? "Too many attempts. Please wait a few minutes before trying again." : "Those guest details do not match this event."}</div>}
-          <form className="pink-form" action={`/api/gallery/${token}/unlock`} method="post">
+          <form className="pink-form" action={`/api/gallery/${encodeURIComponent(token)}/unlock${galleryQuery(query)}`} method="post">
             <label>Guest ID<input name="username" autoComplete="username" required placeholder="guest-xxxxx" /></label>
             <label>Password<input name="password" type="password" autoComplete="current-password" required placeholder="Event password" /></label>
             <button><Sparkles /> Open the memories</button>
@@ -66,7 +67,10 @@ export default async function GalleryPage({ params, searchParams }: { params: Pr
     "SELECT id, name FROM event_collections WHERE album_id = ? ORDER BY created_at ASC",
   ).bind(album.id).all<{ id: string; name: string }>();
 
+  const collectionId = collections.results.find(({ id }) => id === query.collection)?.id;
   return <GalleryView
+    key={collectionId ?? "all"}
+    initialCollectionId={collectionId}
     album={{
       title: album.title, eventType: album.event_type,
       description: album.description, tagline: album.tagline,

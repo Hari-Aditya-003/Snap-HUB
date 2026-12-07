@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { downloadQrSign } from "@/lib/qr-sign";
+import { galleryQuery } from "@/lib/gallery-links";
 import Link from "next/link";
 import { UploadSummary, type UploadFeedback } from "./upload-summary";
 import {
@@ -86,6 +87,7 @@ export function AdminDashboard() {
   const [origin] = useState(() => typeof window === "undefined" ? "" : window.location.origin);
   const [qrImage, setQrImage] = useState<{ target: string; dataUrl: string }>();
   const [qrMode, setQrMode] = useState<QrMode>("gallery");
+  const [qrAlbum, setQrAlbum] = useState<{ eventId: string; collectionId: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const uploadSelection = useRef<UploadSelection | null>(null);
   const [uploadFeedback, setUploadFeedback] = useState<(UploadFeedback & { albumId: string }) | null>(null);
@@ -200,9 +202,17 @@ export function AdminDashboard() {
   }, [load]);
 
   const shareUrl = selected && origin ? `${origin}${selected.event_slug ? `/e/${selected.event_slug}` : `/g/${selected.access_token}`}` : "";
-  const uploadUrl = shareUrl ? `${shareUrl}?upload=1` : "";
+  const uploadUrl = shareUrl ? shareUrl + galleryQuery({ upload: "1" }) : "";
   const slideshowUrl = selected && origin ? `${origin}/g/${selected.access_token}/slideshow` : "";
-  const qrTarget = qrMode === "upload" ? uploadUrl : qrMode === "slideshow" ? slideshowUrl : shareUrl;
+  const sharedCollection = qrMode === "gallery" && qrAlbum && qrAlbum.eventId === selected?.id
+    ? selectedCollections.find(({ id }) => id === qrAlbum.collectionId)
+    : undefined;
+  const galleryUrl = shareUrl ? shareUrl + galleryQuery({ collection: sharedCollection?.id }) : "";
+  const qrTarget = qrMode === "upload" ? uploadUrl : qrMode === "slideshow" ? slideshowUrl : galleryUrl;
+  const qrTitle = sharedCollection ? `${sharedCollection.name} · ${selected?.title}` : selected?.title;
+  const qrFilePrefix = sharedCollection
+    ? `${selected?.event_slug ?? "snap-hub"}-${sharedCollection.id.slice(0, 8)}`
+    : selected?.event_slug;
   const qrDataUrl = qrImage?.target === qrTarget ? qrImage.dataUrl : "";
   useEffect(() => {
     if (!qrTarget) return;
@@ -388,7 +398,7 @@ export function AdminDashboard() {
   function saveQrSign() {
     if (!selected || !qrTarget) return;
     try {
-      downloadQrSign({ title: selected.title, target: qrTarget, mode: qrMode, slug: selected.event_slug });
+      downloadQrSign({ title: qrTitle ?? selected.title, target: qrTarget, mode: qrMode, slug: qrFilePrefix ?? null });
     } catch {
       toast.error("Could not download the QR sign");
     }
@@ -475,9 +485,18 @@ export function AdminDashboard() {
           {selected && <section className="hub-card qr-card">
             <div className="hub-card-title"><span><QrCode /></span><div><h2>Share &amp; QR centre</h2><p>Make a QR for the gallery, guest uploads, or the live screen.</p></div></div>
             <div className="qr-tabs"><button className={qrMode === "gallery" ? "active" : ""} onClick={() => setQrMode("gallery")}>Gallery</button><button className={qrMode === "upload" ? "active" : ""} onClick={() => setQrMode("upload")}>Upload</button><button className={qrMode === "slideshow" ? "active" : ""} onClick={() => setQrMode("slideshow")}>Slideshow</button></div>
-            <div className="qr-share-layout">{qrDataUrl && <div className="qr-box"><img src={qrDataUrl} alt={`QR code for ${selected.title}`} /></div>}<div className="share-details"><button onClick={() => void copy(qrTarget, "Share link")}><small>{qrMode} link</small><strong>{qrTarget}</strong><Copy /></button>{selected.access_mode === "password" && <button onClick={() => void copy(selected.guest_username, "Guest ID")}><small>Guest ID</small><strong>{selected.guest_username}</strong><Copy /></button>}{selected.guest_password && <button className="password-row" onClick={() => void copy(selected.guest_password!, "Password")}><small>New password · save now</small><strong>{selected.guest_password}</strong><Copy /></button>}</div></div>
+            {qrMode === "gallery" && selectedCollections.length > 0 &&
+              <label className="wide-label">Gallery album
+                <select value={sharedCollection?.id ?? ""} onChange={(event) => setQrAlbum({
+                  eventId: selected.id, collectionId: event.target.value,
+                })}>
+                  <option value="">All albums</option>
+                  {selectedCollections.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+                </select>
+              </label>}
+            <div className="qr-share-layout">{qrDataUrl && <div className="qr-box"><img src={qrDataUrl} alt={`QR code for ${qrTitle ?? selected.title}`} /></div>}<div className="share-details"><button onClick={() => void copy(qrTarget, "Share link")}><small>{qrMode} link</small><strong>{qrTarget}</strong><Copy /></button>{selected.access_mode === "password" && <button onClick={() => void copy(selected.guest_username, "Guest ID")}><small>Guest ID</small><strong>{selected.guest_username}</strong><Copy /></button>}{selected.guest_password && <button className="password-row" onClick={() => void copy(selected.guest_password!, "Password")}><small>New password · save now</small><strong>{selected.guest_password}</strong><Copy /></button>}</div></div>
             {copyFallback && <div className="copy-fallback"><small>Clipboard blocked — select and copy the {copyFallback.label.toLowerCase()} manually</small><input readOnly value={copyFallback.value} onFocus={(event) => event.currentTarget.select()} onClick={(event) => event.currentTarget.select()} aria-label={`${copyFallback.label} — select and copy manually`} /></div>}
-            <div className="card-actions"><a href={qrTarget} target="_blank" rel="noreferrer"><ExternalLink /> Open {qrMode}</a>{qrDataUrl && <a href={qrDataUrl} download={`${selected.event_slug ?? "snap-hub"}-${qrMode}-qr.png`}><Download /> Download QR</a>}{qrTarget && <button type="button" onClick={saveQrSign}><Download /> Download print sign</button>}{selected.access_mode === "password" && <button onClick={() => void rotateGuestCredentials()} disabled={busy}><KeyRound /> New guest login</button>}</div>
+            <div className="card-actions"><a href={qrTarget} target="_blank" rel="noreferrer"><ExternalLink /> Open {qrMode}</a>{qrDataUrl && <a href={qrDataUrl} download={`${qrFilePrefix ?? "snap-hub"}-${qrMode}-qr.png`}><Download /> Download QR</a>}{qrTarget && <button type="button" onClick={saveQrSign}><Download /> Download print sign</button>}{selected.access_mode === "password" && <button onClick={() => void rotateGuestCredentials()} disabled={busy}><KeyRound /> New guest login</button>}</div>
             {selected.status !== "live" && <div className="draft-warning"><Clock3 /> Guests see a waiting screen until this event is published.</div>}
           </section>}
 

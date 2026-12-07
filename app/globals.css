@@ -138,6 +138,16 @@ img, video { max-width: 100%; }
 .event-create-form input,.event-create-form select { min-height: 2.65rem; }
 .form-pair { display: grid; grid-template-columns: 1fr 1fr; gap: .65rem; }
 .event-create-form > button { min-height: 2.75rem; }
+.qr-card .wide-label select {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid #ead3e1;
+  border-radius: 0.7rem;
+  background: #fffafd;
+  color: var(--ink);
+}
+.qr-card .wide-label select:focus-visible { outline: 2px solid #a53370; outline-offset: 2px; }
 .qr-share-layout { margin-top: 1rem; display: grid; grid-template-columns: 122px minmax(0,1fr); gap: .9rem; align-items: center; }
 .qr-box { padding: .45rem; border: 1px solid #f1d9e7; border-radius: .9rem; background: #fff8fc; }
 .qr-box img { display: block; width: 100%; border-radius: .45rem; }
