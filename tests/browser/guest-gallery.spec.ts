@@ -303,3 +303,24 @@ test("clipboard failure offers the exact current sharing target for manual copy"
     await expect(share.getByRole("textbox", { name: /select and copy manually/i })).toHaveValue(galleryUrl() + target);
   }
 });
+
+test("selection preview blocks an oversized batch before sending", async ({ page }) => {
+  await page.goto(galleryUrl());
+  await page.getByRole("button", { name: "Add memories" }).click();
+  const panel = page.locator(".guest-upload-panel");
+  const picker = panel.locator('input[name="photos"]');
+  const send = panel.getByRole("button", { name: "Send for approval" });
+  const files = Array.from({ length: 21 }, (_, index) => ({
+    name: `photo-${index + 1}.png`, mimeType: "image/png", buffer: PNG_BYTES,
+  }));
+
+  await picker.setInputFiles(files);
+  await expect(panel.getByRole("status")).toContainText("21 files selected");
+  await expect(panel.getByRole("status")).toContainText("Upload up to 20 items at a time.");
+  await expect(send).toBeDisabled();
+
+  await picker.setInputFiles(files.slice(0, 2));
+  await expect(panel.getByRole("status")).toContainText("2 files selected");
+  await expect(panel.getByRole("status")).not.toContainText("Upload up to 20 items at a time.");
+  await expect(send).toBeEnabled();
+});

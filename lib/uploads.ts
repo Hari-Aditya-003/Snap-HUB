@@ -17,7 +17,28 @@ function ascii(bytes: Uint8Array, start: number, length: number) {
   return String.fromCharCode(...bytes.slice(start, start + length));
 }
 
-export const MAX_MEDIA_FILE_SIZE = 75 * 1024 * 1024;
+const MEBIBYTE = 1024 * 1024;
+export const MAX_MEDIA_FILE_SIZE = 75 * MEBIBYTE;
+export const MAX_MEDIA_BATCH_SIZE = 100 * MEBIBYTE;
+export const MAX_MEDIA_BATCH_FILES = 20;
+
+export function mediaBatchError(count: number, bytes: number) {
+  if (count > MAX_MEDIA_BATCH_FILES) return `Upload up to ${MAX_MEDIA_BATCH_FILES} items at a time.`;
+  if (bytes > MAX_MEDIA_BATCH_SIZE) {
+    return `This upload is over ${MAX_MEDIA_BATCH_SIZE / MEBIBYTE} MB. Send it in smaller batches.`;
+  }
+  return null;
+}
+
+export function mediaBatchSize(files: ArrayLike<Pick<File, "size">>) {
+  return Array.from(files).reduce((bytes, file) => bytes + file.size, 0);
+}
+
+export function describeMediaBatch(count: number, bytes: number) {
+  const quantity = `${count} ${count === 1 ? "file" : "files"} selected`;
+  const size = bytes >= MEBIBYTE ? `${(bytes / MEBIBYTE).toFixed(1)} MB` : `${Math.ceil(bytes / 1024)} KB`;
+  return `${quantity} · ${size}`;
+}
 
 export type MediaRejection = { filename: string; reason: string };
 
@@ -36,14 +57,16 @@ export function prepareUploads(body: FormData, files: File[], previous: UploadSe
     : { files, keys: files.map(() => crypto.randomUUID()), saved: new Set<string>() };
   body.delete("photos");
   let count = 0;
+  let bytes = 0;
   for (const [index, file] of files.entries()) {
     const key = selection.keys[index];
     if (selection.saved.has(key)) continue;
     body.append("photos", file);
     body.append("uploadKeys", key);
     count += 1;
+    bytes += file.size;
   }
-  return { selection, count, alreadySaved: files.length - count };
+  return { selection, count, bytes, alreadySaved: files.length - count };
 }
 
 export function describeNames(names: string[], max = 3) {
