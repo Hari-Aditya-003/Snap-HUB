@@ -13,6 +13,9 @@ final class WebViewModel: NSObject {
     private(set) var canGoBack = false
     private(set) var connectionMessage: String?
     var selectedSection: HostSection = .home
+    private var activeNavigation: WKNavigation?
+    private var requestedURL: URL?
+    private var retryURL: URL?
 
     override init() {
         let configuration = WKWebViewConfiguration()
@@ -38,36 +41,71 @@ final class WebViewModel: NSObject {
             connectionMessage = "Set the SNAPHUB_SERVER_URL build setting to your deployed HTTPS server address, then rebuild the app."
             return
         }
-        connectionMessage = nil
-        webView.load(URLRequest(url: url, cachePolicy: .reloadRevalidatingCacheData, timeoutInterval: 30))
+        load(url)
     }
 
     func reload() {
-        guard webView.url != nil else {
+        if let retryURL {
+            load(retryURL)
+        } else if webView.url == nil {
             navigate(to: selectedSection)
-            return
+        } else {
+            requestedURL = webView.url
+            track(webView.reload())
         }
-        connectionMessage = nil
-        webView.reload()
     }
 
     func goBack() {
-        if webView.canGoBack { webView.goBack() }
+        guard webView.canGoBack else { return }
+        requestedURL = webView.backForwardList.backItem?.url
+        track(webView.goBack())
     }
 
+    private func load(_ url: URL) {
+        requestedURL = url
+        track(webView.load(URLRequest(url: url, cachePolicy: .reloadRevalidatingCacheData, timeoutInterval: 30)))
+    }
+
+    private func track(_ navigation: WKNavigation?) {
+        guard let navigation else { return }
+        activeNavigation = navigation
+        retryURL = nil
+        connectionMessage = nil
+        isLoading = true
+        progress = 0.3
+    }
+
+    private func didFail(_ navigation: WKNavigation?, error: Error) {
+        guard let navigation, navigation === activeNavigation else { return }
+        activeNavigation = nil
+        isLoading = false
+        progress = 0
+
+        let failure = error as NSError
+        guard failure.domain != NSURLErrorDomain || failure.code != NSURLErrorCancelled else { return }
+
+        retryURL = failure.userInfo[NSURLErrorFailingURLErrorKey] as? URL ?? requestedURL ?? webView.url
+        connectionMessage = "Snap HUB could not load this page. Check Wi-Fi or mobile data and try again."
+    }
 }
 
 extension WebViewModel: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation?) {
-        isLoading = true
-        progress = 0.3
-        connectionMessage = nil
+        track(navigation)
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation?) {
+        guard let navigation, navigation === activeNavigation else { return }
+        requestedURL = webView.url ?? requestedURL
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
+        guard let navigation, navigation === activeNavigation else { return }
+        activeNavigation = nil
         isLoading = false
         progress = 1
         currentURL = webView.url
+        requestedURL = nil
         canGoBack = webView.canGoBack
     }
 
@@ -76,8 +114,11 @@ extension WebViewModel: WKNavigationDelegate {
         didFailProvisionalNavigation navigation: WKNavigation?,
         withError error: Error
     ) {
-        isLoading = false
-        connectionMessage = "Snap HUB could not connect. Check Wi‑Fi or mobile data, then try again."
+        didFail(navigation, error: error)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation?, withError error: Error) {
+        didFail(navigation, error: error)
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
