@@ -152,7 +152,9 @@ test("hosts can preview batch limits and a new event clears the selection", asyn
   await expect(upload.getByRole("status")).toBeEmpty();
   await picker.setInputFiles(items);
   await page.locator(".event-nav").getByRole("button", { name: /Other, "quoted" event/ }).click();
+  await expect(page.locator(".hub-topbar h1")).toHaveText('=Other, "quoted" event');
   await expect(upload.getByRole("status")).toBeEmpty();
+  await expect(picker).toHaveCount(1);
   await expect.poll(() => picker.evaluate((element: HTMLInputElement) => element.files?.length)).toBe(0);
 });
 

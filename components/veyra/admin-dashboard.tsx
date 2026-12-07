@@ -566,13 +566,13 @@ export function AdminDashboard() {
                     setUploadFeedback(null);
                   }} />
               </label>
-              <p id="host-upload-limits" className="upload-batch-hint">Up to 20 files and 100 MB per batch.</p>
-              <p id="host-upload-batch" role="status" className={batchError ? "upload-batch-hint upload-batch-error" : "upload-batch-hint"}>
-                {batch && describeMediaBatch(batch.count, batch.bytes)}
-                {batchError && <strong>{batchError}</strong>}
-              </p>
               <button disabled={busy || !driveUsable || Boolean(batchError)}>{busy ? "Uploading…" : driveUsable ? "Upload to Google Drive" : driveActionHint}</button>
             </form>
+            <p id="host-upload-limits" className="upload-batch-hint">Up to 20 files and 100 MB per batch.</p>
+            <p id="host-upload-batch" role="status" className={batchError ? "upload-batch-hint upload-batch-error" : "upload-batch-hint"}>
+              {batch && describeMediaBatch(batch.count, batch.bytes)}
+              {batchError && <strong>{batchError}</strong>}
+            </p>
             <UploadSummary key={selected.id} feedback={uploadFeedback?.albumId === selected.id ? uploadFeedback : null} />
             <form className="collection-form" onSubmit={createCollection}><input name="name" placeholder="New album name — e.g. Reception" required /><button><FolderPlus /> Add album</button></form>
             <div className="collection-chips">{selectedCollections.map((collection) => <span key={collection.id}>{collection.name}</span>)}</div>

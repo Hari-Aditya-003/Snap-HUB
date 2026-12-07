@@ -445,6 +445,7 @@ img, video { max-width: 100%; }
   margin: 0;
 }
 .upload-batch-hint:empty { position: absolute; }
+.upload-card-new > .upload-batch-hint { margin-top: 0.5rem; }
 .upload-batch-error { color: #8a2041; }
 .upload-batch-error strong { display: block; margin-top: 0.2rem; }
 
