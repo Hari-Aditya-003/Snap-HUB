@@ -140,6 +140,12 @@ CI must install the browser before running the suite — the same `npx playwrigh
 
 For the active security smoke suite, start the local server in one terminal and run `npm run test:security` in another. It verifies authorization boundaries, security headers, CSRF defenses, durable login throttling, signed-session tamper resistance, OAuth state validation, and upload signature checks. GitHub Actions runs lint, TypeScript, Worker integration, and browser checks for changes targeting the default branch. A separate workflow runs the production dependency audit.
 
+## Host and analytics guides
+
+- [Event-day checklist](docs/EVENT_DAY_CHECKLIST.md) for rehearsing guest links, moderation, and downloads.
+- [Analytics workbench](docs/ANALYTICS_WORKBENCH.md) for running synthetic SQL reports and generating a host dashboard.
+- [Activity metric definitions](docs/ANALYTICS_METRICS.md) for the counters shown in the dashboard and activity CSV.
+
 ## iOS build and installation
 
 Open `ios/SnapHUB/SnapHUB.xcodeproj` in Xcode. Set the target’s user-defined `SNAPHUB_SERVER_URL` build setting to your deployed HTTPS origin (no `/admin` suffix), then choose your signing team. The project targets iOS/iPadOS 17 or newer and uses automatic signing for the configured Apple development team.
