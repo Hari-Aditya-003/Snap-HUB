@@ -9,6 +9,10 @@ Snap HUB is a private event photo and video sharing platform. A host creates an 
 
 The project is currently in testing stage. Purchases and paid plans are intentionally disabled.
 
+## Product walkthrough
+
+Watch the [complete Snap HUB walkthrough](docs/demo/Snap-HUB-Complete-Walkthrough.mp4) for a narrated tour of the host workspace, Google Drive-only media design, QR guest access, gallery features, live slideshow, security controls, and iPhone/iPad experience. The [demo package](docs/demo/README.md) also includes the narration audio, exact transcript, and a visual contact sheet.
+
 ## Contribute
 
 Help improve the guest gallery, host dashboard, self-hosted setup, or SwiftUI app. Start with a [good first issue](https://github.com/Hari-Aditya-003/Snap-HUB/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) or look through the [roadmap and open issues](https://github.com/Hari-Aditya-003/Snap-HUB/issues). If you want to work on an issue, leave a comment with your approach so others can coordinate with you.
@@ -165,6 +169,7 @@ Run `npm run deploy` after configuring your own Cloudflare account, D1 database,
 ## Further reading
 
 - [Deployment and operation](docs/DEPLOYMENT.md)
+- [Product walkthrough and narration](docs/demo/README.md)
 - [Community code of conduct](CODE_OF_CONDUCT.md)
 
 ## License

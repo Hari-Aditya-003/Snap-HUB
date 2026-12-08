@@ -1,0 +1,17 @@
+Welcome to Snap HUB, a joyful way to share every memory from an event through one simple QR code. It is designed for weddings, birthdays, graduations, festivals, college events, concerts, corporate gatherings, trips, and every celebration in between. Guests use a browser, so they do not need to install an app.
+
+The host signs in to the private control centre. From one dashboard, the host can connect Google Drive, create an event, choose its type, add a custom tagline, upload and organize media, download the event QR, monitor gallery activity, control guest access, and manage the live slideshow.
+
+Snap HUB uses Google Drive as the only home for original photos and videos. When a host creates an event, Snap HUB creates a matching event folder and organized subfolders for images, videos, guest uploads, highlights, and other event collections. The website stores only the information needed to display and manage the event; it does not keep a second copy of the original media.
+
+Sharing is simple. The host sends or prints the event QR code. A guest scans it, opens the gallery in any modern browser, and can enter event credentials when the host has enabled protection. The same QR can be shared with family and friends anywhere, without sending hundreds of separate links.
+
+Inside the guest gallery, people can explore both photos and videos, save their favourites, read captions, download allowed memories, and contribute their own uploads when the host enables guest participation. The host remains in control of moderation and can remove content. Magic Find, the AI photo-filtering feature, is planned as a beta experience for finding relevant memories faster.
+
+For the big screen, Snap HUB includes a live slideshow with previous, next, pause, resume, and restart controls. Photos and videos can play as a continuous event story, while ambient music adds the feeling of a Google Photos-style memory experience. This makes it useful during receptions, parties, reunions, and post-event viewing.
+
+The platform also tracks useful event activity, including event count, total memories, gallery views, downloads, and Google Drive media size. Private host routes require an authenticated session. Guest galleries can use link access or credentials, uploads are checked for real media signatures, cross-site requests are blocked, and repeated login attempts are rate-limited.
+
+Hosts can use the responsive website or the native Snap HUB iPhone and iPad app. The Apple app opens the same secure host workspace with touch-friendly navigation for Home, Events, Uploads, Live, and Settings. The current signed build is installed on the connected iPad and points to the production website.
+
+Snap HUB is currently in testing stage, so purchase options are disabled. The website, Cloudflare database, security protections, GitHub checks, and iPad app are live. Google OAuth must still be connected before real Drive uploads and new production events are enabled. Snap HUB brings every event into one beautiful place: one QR, every memory.

@@ -1,6 +1,6 @@
 # Asset and third-party notices
 
-The [MIT License](LICENSE) covers Snap HUB's project-owned source code and documentation. The Snap HUB name, logos, iOS app icons, and bundled slideshow audio (`public/snap-hub-ambient.m4a`) are outside that grant. Use your own branding and audio for a redistributed build unless you have permission to reuse these assets.
+The [MIT License](LICENSE) covers Snap HUB's project-owned source code and documentation. The Snap HUB name, logos, iOS app icons, bundled slideshow audio (`public/snap-hub-ambient.m4a`), and finished demo media in `docs/demo/` are outside that grant. Use your own branding, audio, and promotional media for a redistributed build unless you have permission to reuse these assets.
 
 Third-party material retains its own license and notices:
 
