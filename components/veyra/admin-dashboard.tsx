@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { downloadQrSign } from "@/lib/qr-sign";
+import { galleryQuery } from "@/lib/gallery-links";
 import Link from "next/link";
 import { UploadSummary, type UploadFeedback } from "./upload-summary";
 import {
@@ -16,7 +17,8 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import {
-  describeNames, describeRejected, prepareUploads, UPLOAD_TIMEOUT_MS, type UploadSelection,
+  describeMediaBatch, describeNames, describeRejected, mediaBatchError, mediaBatchSize,
+  prepareUploads, UPLOAD_TIMEOUT_MS, type UploadSelection,
 } from "@/lib/uploads";
 
 type Album = {
@@ -86,8 +88,10 @@ export function AdminDashboard() {
   const [origin] = useState(() => typeof window === "undefined" ? "" : window.location.origin);
   const [qrImage, setQrImage] = useState<{ target: string; dataUrl: string }>();
   const [qrMode, setQrMode] = useState<QrMode>("gallery");
+  const [qrAlbum, setQrAlbum] = useState<{ eventId: string; collectionId: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const uploadSelection = useRef<UploadSelection | null>(null);
+  const [uploadBatch, setUploadBatch] = useState<{ albumId: string; count: number; bytes: number } | null>(null);
   const [uploadFeedback, setUploadFeedback] = useState<(UploadFeedback & { albumId: string }) | null>(null);
   const [captionDrafts, setCaptionDrafts] = useState<Record<string, string>>({});
   const [driveStatus, setDriveStatus] = useState<DriveStatus>({ configured: false, connected: false, email: null, rootFolderId: null, rootFolderUrl: null, reason: null });
@@ -96,6 +100,8 @@ export function AdminDashboard() {
   const [copyFallback, setCopyFallback] = useState<{ label: string; value: string } | null>(null);
 
   const selected = albums.find((album) => album.id === selectedId) ?? albums[0];
+  const batch = uploadBatch?.albumId === selected?.id ? uploadBatch : null;
+  const batchError = batch ? mediaBatchError(batch.count, batch.bytes) : null;
   const selectedMedia = useMemo(() => media.filter((item) => item.album_id === selected?.id), [media, selected]);
   const selectedCollections = useMemo(() => collections.filter((item) => item.album_id === selected?.id), [collections, selected]);
   const pendingCount = selectedMedia.filter((item) => item.moderation_status === "pending").length;
@@ -200,9 +206,17 @@ export function AdminDashboard() {
   }, [load]);
 
   const shareUrl = selected && origin ? `${origin}${selected.event_slug ? `/e/${selected.event_slug}` : `/g/${selected.access_token}`}` : "";
-  const uploadUrl = shareUrl ? `${shareUrl}?upload=1` : "";
+  const uploadUrl = shareUrl ? shareUrl + galleryQuery({ upload: "1" }) : "";
   const slideshowUrl = selected && origin ? `${origin}/g/${selected.access_token}/slideshow` : "";
-  const qrTarget = qrMode === "upload" ? uploadUrl : qrMode === "slideshow" ? slideshowUrl : shareUrl;
+  const sharedCollection = qrMode === "gallery" && qrAlbum && qrAlbum.eventId === selected?.id
+    ? selectedCollections.find(({ id }) => id === qrAlbum.collectionId)
+    : undefined;
+  const galleryUrl = shareUrl ? shareUrl + galleryQuery({ collection: sharedCollection?.id }) : "";
+  const qrTarget = qrMode === "upload" ? uploadUrl : qrMode === "slideshow" ? slideshowUrl : galleryUrl;
+  const qrTitle = sharedCollection ? `${sharedCollection.name} · ${selected?.title}` : selected?.title;
+  const qrFilePrefix = sharedCollection
+    ? `${selected?.event_slug ?? "snap-hub"}-${sharedCollection.id.slice(0, 8)}`
+    : selected?.event_slug;
   const qrDataUrl = qrImage?.target === qrTarget ? qrImage.dataUrl : "";
   useEffect(() => {
     if (!qrTarget) return;
@@ -246,14 +260,26 @@ export function AdminDashboard() {
     }
   }
 
+  function selectEvent(id: string) {
+    if (id === selected?.id) return;
+    setSelectedId(id);
+    uploadSelection.current = null;
+    setUploadBatch(null);
+    setUploadFeedback(null);
+  }
+
   async function upload(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!selected) return;
     const formElement = event.currentTarget;
     const body = new FormData(formElement);
     const picker = formElement.querySelector<HTMLInputElement>('input[name="photos"]');
     const chosen = picker?.files ? [...picker.files] : [];
-    const { selection, count, alreadySaved } = prepareUploads(body, chosen, uploadSelection.current);
+    const { selection, count, bytes, alreadySaved } = prepareUploads(body, chosen, uploadSelection.current);
     uploadSelection.current = selection;
+    if (mediaBatchError(count, bytes)) {
+      setUploadBatch({ albumId: selected.id, count, bytes });
+      return;
+    }
     if (!count) {
       toast.info(alreadySaved ? "Those files are already uploaded — choose different files" : "Choose at least one photo or video");
       return;
@@ -304,8 +330,9 @@ export function AdminDashboard() {
     }
 
     formElement.reset();
-    uploadSelection.current = null;
-    setUploadFeedback(null);
+    if (uploadSelection.current === selection) uploadSelection.current = null;
+    setUploadBatch((current) => current?.albumId === selected.id ? null : current);
+    setUploadFeedback((current) => current?.albumId === selected.id ? null : current);
     toast.success(`${savedPhotos.length} item${savedPhotos.length === 1 ? "" : "s"} added`);
     if (!refreshed) toast.info("Uploaded — but the event library couldn't refresh. Reload the page to see the new items.");
   }
@@ -388,7 +415,7 @@ export function AdminDashboard() {
   function saveQrSign() {
     if (!selected || !qrTarget) return;
     try {
-      downloadQrSign({ title: selected.title, target: qrTarget, mode: qrMode, slug: selected.event_slug });
+      downloadQrSign({ title: qrTitle ?? selected.title, target: qrTarget, mode: qrMode, slug: qrFilePrefix ?? null });
     } catch {
       toast.error("Could not download the QR sign");
     }
@@ -417,7 +444,7 @@ export function AdminDashboard() {
       <aside className="hub-sidebar">
         <Link className="hub-logo" href="/" aria-label="Snap HUB home"><img src="/snap-hub-logo.png" alt="Snap HUB" /></Link>
         <div className="side-label">Your events <span>{albums.length}</span></div>
-        <nav className="event-nav">{albums.map((album) => <button key={album.id} className={selected?.id === album.id ? "active" : ""} onClick={() => setSelectedId(album.id)}><span className="event-emoji">{album.event_type === "Wedding" ? "💍" : album.event_type === "Birthday" ? "🎂" : album.event_type === "Corporate" ? "🏢" : "🎉"}</span><span><strong>{album.title}</strong><small>{album.status} · {album.media_count} memories</small></span></button>)}{!albums.length && <p className="side-empty">Your first event will appear here.</p>}</nav>
+        <nav className="event-nav">{albums.map((album) => <button key={album.id} className={selected?.id === album.id ? "active" : ""} onClick={() => selectEvent(album.id)}><span className="event-emoji">{album.event_type === "Wedding" ? "💍" : album.event_type === "Birthday" ? "🎂" : album.event_type === "Corporate" ? "🏢" : "🎉"}</span><span><strong>{album.title}</strong><small>{album.status} · {album.media_count} memories</small></span></button>)}{!albums.length && <p className="side-empty">Your first event will appear here.</p>}</nav>
         <form action="/api/admin/logout" method="post"><button className="hub-logout"><LogOut size={17} /> Sign out</button></form>
       </aside>
 
@@ -475,9 +502,18 @@ export function AdminDashboard() {
           {selected && <section className="hub-card qr-card">
             <div className="hub-card-title"><span><QrCode /></span><div><h2>Share &amp; QR centre</h2><p>Make a QR for the gallery, guest uploads, or the live screen.</p></div></div>
             <div className="qr-tabs"><button className={qrMode === "gallery" ? "active" : ""} onClick={() => setQrMode("gallery")}>Gallery</button><button className={qrMode === "upload" ? "active" : ""} onClick={() => setQrMode("upload")}>Upload</button><button className={qrMode === "slideshow" ? "active" : ""} onClick={() => setQrMode("slideshow")}>Slideshow</button></div>
-            <div className="qr-share-layout">{qrDataUrl && <div className="qr-box"><img src={qrDataUrl} alt={`QR code for ${selected.title}`} /></div>}<div className="share-details"><button onClick={() => void copy(qrTarget, "Share link")}><small>{qrMode} link</small><strong>{qrTarget}</strong><Copy /></button>{selected.access_mode === "password" && <button onClick={() => void copy(selected.guest_username, "Guest ID")}><small>Guest ID</small><strong>{selected.guest_username}</strong><Copy /></button>}{selected.guest_password && <button className="password-row" onClick={() => void copy(selected.guest_password!, "Password")}><small>New password · save now</small><strong>{selected.guest_password}</strong><Copy /></button>}</div></div>
+            {qrMode === "gallery" && selectedCollections.length > 0 &&
+              <label className="wide-label">Gallery album
+                <select value={sharedCollection?.id ?? ""} onChange={(event) => setQrAlbum({
+                  eventId: selected.id, collectionId: event.target.value,
+                })}>
+                  <option value="">All albums</option>
+                  {selectedCollections.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+                </select>
+              </label>}
+            <div className="qr-share-layout">{qrDataUrl && <div className="qr-box"><img src={qrDataUrl} alt={`QR code for ${qrTitle ?? selected.title}`} /></div>}<div className="share-details"><button onClick={() => void copy(qrTarget, "Share link")}><small>{qrMode} link</small><strong>{qrTarget}</strong><Copy /></button>{selected.access_mode === "password" && <button onClick={() => void copy(selected.guest_username, "Guest ID")}><small>Guest ID</small><strong>{selected.guest_username}</strong><Copy /></button>}{selected.guest_password && <button className="password-row" onClick={() => void copy(selected.guest_password!, "Password")}><small>New password · save now</small><strong>{selected.guest_password}</strong><Copy /></button>}</div></div>
             {copyFallback && <div className="copy-fallback"><small>Clipboard blocked — select and copy the {copyFallback.label.toLowerCase()} manually</small><input readOnly value={copyFallback.value} onFocus={(event) => event.currentTarget.select()} onClick={(event) => event.currentTarget.select()} aria-label={`${copyFallback.label} — select and copy manually`} /></div>}
-            <div className="card-actions"><a href={qrTarget} target="_blank" rel="noreferrer"><ExternalLink /> Open {qrMode}</a>{qrDataUrl && <a href={qrDataUrl} download={`${selected.event_slug ?? "snap-hub"}-${qrMode}-qr.png`}><Download /> Download QR</a>}{qrTarget && <button type="button" onClick={saveQrSign}><Download /> Download print sign</button>}{selected.access_mode === "password" && <button onClick={() => void rotateGuestCredentials()} disabled={busy}><KeyRound /> New guest login</button>}</div>
+            <div className="card-actions"><a href={qrTarget} target="_blank" rel="noreferrer"><ExternalLink /> Open {qrMode}</a>{qrDataUrl && <a href={qrDataUrl} download={`${qrFilePrefix ?? "snap-hub"}-${qrMode}-qr.png`}><Download /> Download QR</a>}{qrTarget && <button type="button" onClick={saveQrSign}><Download /> Download print sign</button>}{selected.access_mode === "password" && <button onClick={() => void rotateGuestCredentials()} disabled={busy}><KeyRound /> New guest login</button>}</div>
             {selected.status !== "live" && <div className="draft-warning"><Clock3 /> Guests see a waiting screen until this event is published.</div>}
           </section>}
 
@@ -519,9 +555,24 @@ export function AdminDashboard() {
             <div className="hub-card-title"><span><Upload /></span><div><h2>Add memories</h2><p>Upload photos and videos into a named album.</p></div></div>
             <form key={selected.id} onSubmit={upload} className="media-upload-form expanded-upload">
               <div className="upload-meta"><select name="collectionId">{selectedCollections.map((collection) => <option key={collection.id} value={collection.id}>{collection.name}</option>)}</select><input name="caption" placeholder="Optional caption for this upload" /></div>
-              <label><ImagePlus /><span><strong>Choose photos &amp; videos</strong><small>JPG, PNG, WebP, MP4 and MOV · up to 75 MB each</small></span><input type="file" name="photos" accept="image/*,video/*" multiple required disabled={busy} onChange={() => setUploadFeedback(null)} /></label>
-              <button disabled={busy || !driveUsable}>{busy ? "Uploading…" : driveUsable ? "Upload to Google Drive" : driveActionHint}</button>
+              <label>
+                <ImagePlus />
+                <span><strong>Choose photos &amp; videos</strong><small>75 MB per file</small></span>
+                <input type="file" name="photos" accept="image/*,video/*" multiple required disabled={busy}
+                  aria-describedby="host-upload-limits host-upload-batch" aria-invalid={Boolean(batchError)}
+                  onChange={(event) => {
+                    const files = event.currentTarget.files;
+                    setUploadBatch(files?.length ? { albumId: selected.id, count: files.length, bytes: mediaBatchSize(files) } : null);
+                    setUploadFeedback(null);
+                  }} />
+              </label>
+              <button disabled={busy || !driveUsable || Boolean(batchError)}>{busy ? "Uploading…" : driveUsable ? "Upload to Google Drive" : driveActionHint}</button>
             </form>
+            <p id="host-upload-limits" className="upload-batch-hint">Up to 20 files and 100 MB per batch.</p>
+            <p id="host-upload-batch" role="status" className={batchError ? "upload-batch-hint upload-batch-error" : "upload-batch-hint"}>
+              {batch && describeMediaBatch(batch.count, batch.bytes)}
+              {batchError && <strong>{batchError}</strong>}
+            </p>
             <UploadSummary key={selected.id} feedback={uploadFeedback?.albumId === selected.id ? uploadFeedback : null} />
             <form className="collection-form" onSubmit={createCollection}><input name="name" placeholder="New album name — e.g. Reception" required /><button><FolderPlus /> Add album</button></form>
             <div className="collection-chips">{selectedCollections.map((collection) => <span key={collection.id}>{collection.name}</span>)}</div>
@@ -529,7 +580,16 @@ export function AdminDashboard() {
 
           {selected && <section className="hub-card storage-card"><div className="hub-card-title"><span><HardDrive /></span><div><h2>Event folder in Google Drive</h2><p>No photo or video bytes are stored by Snap HUB.</p></div></div><div className="storage-health"><span><Check /> Drive only</span><strong>{formatBytes(selected.storage_bytes)} · {selected.media_count} files</strong></div>{selected.drive_folder_id && <div className="card-actions"><a href={`https://drive.google.com/drive/folders/${encodeURIComponent(selected.drive_folder_id)}`} target="_blank" rel="noreferrer"><FolderOpen /> Open {selected.title}</a></div>}</section>}
 
-          {selected && <section className="hub-card activity-card"><div className="hub-card-title"><span><BarChart3 /></span><div><h2>Event activity</h2><p>Live guest engagement recorded for this event.</p></div></div><div className="activity-grid"><div><Eye /><span><strong>{Number(selected.gallery_views).toLocaleString()}</strong><small>Gallery views</small></span></div><div><Download /><span><strong>{Number(selected.downloads).toLocaleString()}</strong><small>Downloads</small></span></div><div><Upload /><span><strong>{Number(selected.guest_uploads).toLocaleString()}</strong><small>Guest uploads</small></span></div></div><small className="activity-note">{Number(selected.last_view_at) > 0 ? `Last guest view ${new Date(Number(selected.last_view_at)).toLocaleString()}` : "Share the gallery QR to begin tracking guest activity."}</small></section>}
+          {selected && <section className="hub-card activity-card">
+            <div className="hub-card-title"><span><BarChart3 /></span><div><h2>Event activity</h2><p>Lifetime guest activity for this event.</p></div></div>
+            <div className="activity-grid">
+              <div><Eye /><span><strong>{Number(selected.gallery_views).toLocaleString()}</strong><small>Gallery views</small></span></div>
+              <div><Download /><span><strong>{Number(selected.downloads).toLocaleString()}</strong><small>Download requests</small></span></div>
+              <div><Upload /><span><strong>{Number(selected.guest_uploads).toLocaleString()}</strong><small>Guest uploads</small></span></div>
+            </div>
+            <small className="activity-note">{Number(selected.last_view_at) > 0 ? `Last guest view ${new Date(Number(selected.last_view_at)).toLocaleString()}` : "Share the gallery QR to begin tracking guest activity."}</small>
+            <div className="card-actions"><a href="/api/admin/activity/export" download><Download /> Download all event activity (CSV)</a></div>
+          </section>}
         </div>
 
         {selected && <section className="memories-section">

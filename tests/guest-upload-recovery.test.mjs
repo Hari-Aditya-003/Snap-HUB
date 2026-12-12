@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import {
   checkMediaFile, MAX_MEDIA_FILE_SIZE, describeNames, describeRejected,
-  prepareUploads, readUploadKeys, saveMediaFiles, splitMediaFiles,
+  mediaBatchError, mediaBatchSize, MAX_MEDIA_BATCH_SIZE, prepareUploads, readUploadKeys, saveMediaFiles, splitMediaFiles,
 } from "../lib/uploads.ts";
 
 const PNG_HEADER = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -145,4 +145,11 @@ test("accepted and rejected filenames are both describable for mixed results", (
     { filename: "huge.mov", reason: "over 75 MB" },
     { filename: "notes.txt", reason: "unsupported file type" },
   ]), "huge.mov (over 75 MB), notes.txt (unsupported file type)");
+});
+
+test("batch limits accept exact boundaries and reject one item or byte over", () => {
+  assert.equal(mediaBatchError(20, MAX_MEDIA_BATCH_SIZE), null);
+  assert.match(mediaBatchError(21, MAX_MEDIA_BATCH_SIZE), /20 items/);
+  assert.match(mediaBatchError(20, MAX_MEDIA_BATCH_SIZE + 1), /100 MB/);
+  assert.equal(mediaBatchSize([{ size: 11 }, { size: 13 }]), 24);
 });
