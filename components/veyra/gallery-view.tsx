@@ -23,6 +23,7 @@ type GalleryViewProps = {
     downloadsEnabled: boolean; moderationMode: string;
   };
   token: string;
+  initialCollectionId?: string;
   media: GalleryMedia[];
   collections: Array<{ id: string; name: string }>;
 };
@@ -41,10 +42,10 @@ function filenamesOf(photos: UploadPhotoResult[]) {
   return describeNames(photos.map((photo) => photo.filename));
 }
 
-export function GalleryView({ album, token, media: initialMedia, collections }: GalleryViewProps) {
+export function GalleryView({ album, token, initialCollectionId, media: initialMedia, collections }: GalleryViewProps) {
   const [media, setMedia] = useState(initialMedia);
   const [filter, setFilter] = useState<Filter>("all");
-  const [collectionId, setCollectionId] = useState("all");
+  const [collectionId, setCollectionId] = useState(initialCollectionId ?? "all");
   const [query, setQuery] = useState("");
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [favorites, setFavorites] = useState<Set<string>>(new Set());
@@ -259,7 +260,7 @@ export function GalleryView({ album, token, media: initialMedia, collections }: 
         <form onSubmit={upload}>
           <label>Your name<input name="uploaderName" maxLength={80} placeholder="How should the host know you?" /></label>
           <label>Caption<input name="caption" maxLength={240} placeholder="A short memory or message" /></label>
-          {collections.length > 0 && <label>Album<select name="collectionId">{collections.map((collection) => <option key={collection.id} value={collection.id}>{collection.name}</option>)}</select></label>}
+          {collections.length > 0 && <label>Album<select name="collectionId" defaultValue={collectionId === "all" ? undefined : collectionId}>{collections.map((collection) => <option key={collection.id} value={collection.id}>{collection.name}</option>)}</select></label>}
           <label className="guest-file-picker"><ImageUp /><span><strong>Choose photos or videos</strong><small>Up to 75 MB each</small></span><input type="file" name="photos" accept="image/*,video/*" multiple required disabled={uploading} onChange={() => setUploadFeedback(null)} /></label>
           <button disabled={uploading}>{uploading ? "Uploading…" : album.moderationMode === "manual" ? "Send for approval" : "Add to gallery"}</button>
         </form>
@@ -268,7 +269,7 @@ export function GalleryView({ album, token, media: initialMedia, collections }: 
 
       <section className="gallery-toolbar">
         <div className="magic-search"><Sparkles /><label><span>Magic Find <small>beta</small></span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search captions, filenames or albums…" /></label><Search /></div>
-        {collections.length > 1 && <select className="collection-filter" value={collectionId} onChange={(event) => setCollectionId(event.target.value)}><option value="all">All albums</option>{collections.map((collection) => <option key={collection.id} value={collection.id}>{collection.name}</option>)}</select>}
+        {collections.length > 0 && <select className="collection-filter" aria-label="Filter by album" value={collectionId} onChange={(event) => setCollectionId(event.target.value)}><option value="all">All albums</option>{collections.map((collection) => <option key={collection.id} value={collection.id}>{collection.name}</option>)}</select>}
         <div className="filter-tabs">
           <button className={filter === "all" ? "active" : ""} onClick={() => setFilter("all")}>All</button>
           <button className={filter === "photos" ? "active" : ""} onClick={() => setFilter("photos")}><ImageIcon /> Photos</button>
