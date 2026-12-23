@@ -20,7 +20,7 @@ All activity metrics live in the `event_metrics` table, keyed by `event_id` (ref
 
 - Clamps `amount` with `Math.max(1, Math.min(100, Math.floor(amount)))`.
 - Executes an `INSERT INTO event_metrics ... ON CONFLICT(event_id) DO UPDATE SET <metric> = <metric> + excluded.<metric>, <timestamp> = excluded.<timestamp>`.
-- Runs inside a `try/catch`; failures log `event_metric_write_failed` via `console.warn` without failing the user request.
+- Runs inside a `try/catch`; failures log `event_metric_write_failed` via `console.warn` without failing the user request. Because write errors are swallowed, a counter or timestamp can remain unchanged (including staying at `0`) even when the underlying activity succeeded.
 
 ---
 
@@ -28,12 +28,13 @@ All activity metrics live in the `event_metrics` table, keyed by `event_id` (ref
 
 ### 1. `gallery_views` & `last_view_at`
 - **Write call:** `app/g/[token]/page.tsx` (`if (!adminPreview) await recordEventMetric(album.id, "gallery_views");`).
-- **Trigger:** Server render of `/g/[token]` after `canViewGallery(album)` succeeds and `?preview=admin` is not active.
-- **Unit:** 1 per unlocked gallery page load.
+- **Trigger:** Server render of `/g/[token]` after `canViewGallery(album)` succeeds and `adminPreview` (`await isAdmin()`) is false.
+- **Unit:** 1 per authorized non-admin gallery-render attempt (recorded before fetching photos and collections).
 - **Known gaps:**
   - **Not deduplicated:** Every page refresh or repeat visit by the same guest increments `gallery_views` and overwrites `last_view_at`.
   - **Gate views excluded:** Visitors who hit the password/access gate before unlocking do not trigger a write.
-  - **Admin previews excluded:** Requests with `adminPreview` (`?preview=admin` for an authenticated admin) are skipped.
+  - **Authenticated admins excluded:** `adminPreview` is set from `await isAdmin()` regardless of any query parameter, so requests from authenticated admins are skipped; `?preview=admin` alone does not exclude non-admins.
+  - **Recorded before gallery queries complete:** `recordEventMetric` runs before the `photos` and `event_collections` queries in `app/g/[token]/page.tsx`, so a subsequent query or rendering failure still increments `gallery_views`.
 
 ### 2. `downloads` & `last_download_at`
 - **Write call:** `app/api/gallery/[token]/photos/[photoId]/route.ts` (`if (download) await recordEventMetric(album.id, "downloads");`).
@@ -48,7 +49,7 @@ All activity metrics live in the `event_metrics` table, keyed by `event_id` (ref
 - **Trigger:** `POST /api/gallery/[token]/upload` when `outcome.inserted > 0` new rows are committed to `photos` with `source = 'guest'`.
 - **Unit:** Count of newly inserted guest media items (regardless of `moderation_status`: `"approved"` or `"pending"`).
 - **Known gaps:**
-  - **Retry-safe deduplication:** `saveMediaFiles` (`lib/uploads.ts`) derives a deterministic photo ID from `(albumId, source, uploadKey)` when `uploadKeys` are provided. Retrying an already-saved item returns the existing photo without incrementing `outcome.inserted`, so retries do not double-count `guest_uploads`.
+  - **Retry deduplication (does not repair missed writes):** `saveMediaFiles` (`lib/uploads.ts`) derives a deterministic photo ID from `(albumId, source, uploadKey)` when `uploadKeys` are provided. Retrying an already-saved item returns the existing photo without incrementing `outcome.inserted`, so retries do not double-count `guest_uploads`. However, if `recordEventMetric` fails after photo rows have already committed, a retry sees `outcome.inserted = 0` for those items and will **not** repair the missed `guest_uploads` increment.
   - **Host uploads excluded:** Admin/host uploads do not increment `guest_uploads`.
   - **Deletions do not decrement:** Deleting a guest photo later removes the `photos` row, but `guest_uploads` remains a cumulative historical counter.
   - **Per-call cap:** `recordEventMetric` clamps `amount` to `100` (the upload route currently caps requests at 20 files).
@@ -72,12 +73,13 @@ Note: `last_download_at` and `last_guest_upload_at` are persisted in `event_metr
 Suppose an event `evt-1` is created via `POST /api/albums` (which initializes an `event_metrics` row with all zeros), and `evt-2` is a seeded/migrated event with **no** `event_metrics` row yet:
 
 1. **Zero counters & missing metric rows:**
-   - Before any activity, both `evt-1` (row exists with `0`s) and `evt-2` (missing row, `LEFT JOIN` + `COALESCE(..., 0)`) report `gallery_views = 0`, `downloads = 0`, `guest_uploads = 0`, `last_view_at = 0`. A `0` timestamp means no recorded event of that type has occurred yet (not Unix epoch 1970).
+   - Before any activity, both `evt-1` (row exists with `0`s) and `evt-2` (missing row, `LEFT JOIN` + `COALESCE(..., 0)`) report `gallery_views = 0`, `downloads = 0`, `guest_uploads = 0`, `last_view_at = 0`. A `0` counter or timestamp means no **successful metric write** has been recorded yet (not Unix epoch 1970); because `recordEventMetric` swallows DB write errors, activity may still have occurred.
    - Once any metric is recorded for `evt-2`, `recordEventMetric`'s `ON CONFLICT` upsert creates the `event_metrics` row with `0` defaults for the other columns.
 2. **Repeat gallery loads:**
    - One guest unlocks `/g/<token>` and refreshes the page twice: `gallery_views` becomes `3` (3 server renders, not 1 unique visitor), and `last_view_at` reflects the third render.
-3. **Retry-safe uploads:**
+3. **Retried uploads & failed metric writes:**
    - A guest uploads 3 photos with `uploadKeys` `[k1, k2, k3]`. Photos `k1` and `k2` commit (`outcome.inserted = 2`), then `k3` fails on Google Drive. The `catch` block records `guest_uploads += 2`.
    - The client retries all 3 keys; `saveMediaFiles` skips `k1` and `k2` as already saved and inserts only `k3` (`outcome.inserted = 1`). `guest_uploads` becomes `2 + 1 = 3` (no double-counting).
+   - If the `recordEventMetric` call after `k1` and `k2` committed had failed silently, retrying all 3 keys still produces `outcome.inserted = 1` (only `k3` is newly inserted), so `guest_uploads` ends at `1` instead of `3`.
 4. **Download attempt before Drive failure:**
    - A guest clicks Download (`?download=1`), passes auth, and `recordEventMetric(album.id, "downloads")` increments `downloads` from `0` to `1`. Even if `driveMediaResponse` then throws `502`, `downloads` remains `1`.
